@@ -64,3 +64,25 @@ def test_normaliza_estado():
     assert ferramentas.normalizar_uf("são paulo") == "SP"
     assert ferramentas.normalizar_uf("pe") == "PE"
     assert ferramentas.normalizar_uf("Atlântida") is None
+
+
+def test_pede_para_executar_quando_escreve_sql_como_texto(llm_falso, monkeypatch):
+    monkeypatch.setattr(ferramentas, "executar", lambda n, a: {"linhas": [{"nota": 4.29}]})
+    llm_falso += [
+        resposta('1) consultar_dados(sql="SELECT AVG(nota) FROM pedidos")'),
+        resposta(chamadas=[chamada("consultar_dados", sql="SELECT AVG(nota) FROM pedidos")]),
+        resposta("A nota média é 4,29."),
+    ]
+    r = agente.responder("nota média?")
+    assert r.resposta == "A nota média é 4,29."
+    assert [p.ferramenta for p in r.passos] == ["consultar_dados"]
+
+
+def test_lembra_so_uma_vez(llm_falso):
+    llm_falso += [resposta("```sql\nSELECT 1 FROM x\n```"), resposta("```sql\nSELECT 1 FROM x\n```")]
+    assert "SELECT" in agente.responder("?").resposta
+
+
+def test_nao_confunde_texto_normal():
+    assert not agente.escreveu_chamada_como_texto("Alagoas tem 21,4% de pedidos atrasados.")
+    assert agente.escreveu_chamada_como_texto("SELECT nota FROM por_uf")

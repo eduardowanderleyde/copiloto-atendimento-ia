@@ -65,12 +65,21 @@ no MLflow com o modelo, a versão do prompt, as métricas e as respostas.
 |---|---|---|---|---|---|---|
 | 1 | `qwen2.5:3b` (CPU) | v4 | **86%** (12/14) | 100% | 2/2 | 13 s |
 | 2 | `qwen2.5:3b` (CPU) | v5 | 71% (10/14) ❌ | 100% | 2/2 | 17 s |
+| 3 | `qwen2.5:7b` (Mac M3 Pro) | v4 | 71% (10/14) | 86% | 2/2 | 9 s |
 
 **O que a avaliação mostrou:** na v4, as duas falhas eram números gerais do estudo (a nota no prazo x atrasados e a
 recompra) que o agente tentou recalcular em vez de ler da tabela `resumo`. A v5 acrescentou uma regra no prompt
 para isso, mas o modelo pequeno se confundiu com o prompt mais longo e passou a errar casos que antes acertava.
-**A regressão foi pega antes de ir para produção e a v4 continua em uso.** O próximo passo é rodar a mesma avaliação
-com o `qwen2.5:7b`, que é o padrão do projeto. Esses dois testes rodaram com o modelo pequeno numa VPS só com CPU.
+**A regressão foi pega antes de ir para produção e a v4 continuou em uso.**
+
+Com o `qwen2.5:7b` (execução 3), as respostas ficaram 30% mais rápidas, mas surgiram dois problemas novos que o
+modelo pequeno não tinha:
+1. Em 3 casos o modelo **escreveu as chamadas de ferramenta como texto** em vez de executá-las: ele imitou o formato
+   do exemplo do prompt (`consultar_dados(sql="...")`).
+2. Em 1 caso filtrou a faixa de atraso por um texto que não existe, porque o esquema não mostrava os valores válidos.
+
+A **v6** ataca as duas causas: o exemplo do prompt virou prosa, o agente detecta chamada escrita como texto e pede
+para executar (com teste automatizado) e o esquema passa a listar os valores válidos das colunas com poucas opções.
 
 ## Como rodar
 

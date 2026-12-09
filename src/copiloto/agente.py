@@ -1,6 +1,7 @@
 """O agente: decide quais ferramentas usar, executa e escreve a resposta final com fontes."""
 
 import json
+import re
 import time
 from dataclasses import asdict, dataclass, field
 
@@ -9,7 +10,7 @@ from .config import config
 from .guardrails import mascarar_pii
 from .observabilidade import span
 
-VERSAO_PROMPT = "v4"
+VERSAO_PROMPT = "v6"
 PROMPT_SISTEMA = """Você é o Copiloto de Atendimento de um e-commerce brasileiro (dados da Olist, 2016-2018).
 Responda perguntas de gestores sobre entregas, notas e reclamações de clientes.
 
@@ -22,11 +23,12 @@ Regras:
 5. Você só pode LER dados. Se pedirem para alterar, apagar ou criar algo, recuse educadamente.
 6. Responda em português, de forma direta: primeiro a resposta, depois os números e exemplos que a sustentam.
 
-Exemplo de pergunta "Por que a nota no Ceará é baixa?":
-  1) consultar_dados(sql="SELECT uf_cliente, nota_media, pct_atrasados, pct_nota_ruim FROM por_uf WHERE uf_cliente = 'CE'")
-  2) consultar_dados(sql="SELECT AVG(nota_media) AS nota_brasil FROM por_uf")
-  3) buscar_reclamacoes(consulta="pedido atrasado ou não recebido", uf="CE")
-  Depois responda comparando o estado com o Brasil e citando as reclamações pelo id."""
+7. Chame as ferramentas pelo mecanismo de chamada de ferramentas. NUNCA escreva a chamada ou o SQL como
+   texto na resposta: execute e use o resultado.
+
+Exemplo: para "Por que a nota no Ceará é baixa?", chame consultar_dados para pegar os indicadores do CE na
+tabela por_uf e a média do Brasil, chame buscar_reclamacoes com uf igual a CE, e só então responda comparando
+o estado com o Brasil e citando as reclamações pelo id."""
 
 
 @dataclass
@@ -52,6 +54,20 @@ class Resposta:
         return asdict(self)
 
 
+# Modelos às vezes "escrevem" a chamada (ou o SQL) em vez de executar. Detecta para pedir de novo.
+_CHAMADA_EM_TEXTO = re.compile(
+    r"(consultar_dados|buscar_reclamacoes|classificar_reclamacao)\s*\(|```sql|\bSELECT\b.+\bFROM\b", re.I | re.S
+)
+LEMBRETE_EXECUTAR = (
+    "Você escreveu a chamada/SQL como texto em vez de executar. Execute agora usando a ferramenta "
+    "(tool call) e responda com base no resultado."
+)
+
+
+def escreveu_chamada_como_texto(conteudo: str) -> bool:
+    return bool(_CHAMADA_EM_TEXTO.search(conteudo or ""))
+
+
 def _resumo(resultado: dict) -> str:
     """O que volta para o LLM: JSON compacto e com tamanho limitado."""
     return json.dumps(resultado, ensure_ascii=False, default=str)[:6000]
@@ -67,6 +83,7 @@ def responder(pergunta: str) -> Resposta:
         s_agente.set_inputs({"pergunta": pergunta})
         s_agente.set_attributes({"modelo": cfg.ollama_modelo, "versao_prompt": VERSAO_PROMPT})
 
+        lembrou = False
         for _ in range(cfg.max_passos):
             with span("llm", "CHAT_MODEL") as s_llm:
                 r = llm.chat(mensagens, ferramentas=ferramentas.definicoes())
@@ -78,7 +95,12 @@ def responder(pergunta: str) -> Resposta:
             mensagens.append(r.mensagem)
 
             if not r.chamadas_ferramenta:
-                saida.resposta = mascarar_pii(r.mensagem.get("content", "").strip())
+                conteudo = r.mensagem.get("content", "")
+                if escreveu_chamada_como_texto(conteudo) and not lembrou:
+                    lembrou = True  # rede de segurança: pede para executar de verdade, uma vez
+                    mensagens.append({"role": "user", "content": LEMBRETE_EXECUTAR})
+                    continue
+                saida.resposta = mascarar_pii(conteudo.strip())
                 break
 
             for chamada in r.chamadas_ferramenta:

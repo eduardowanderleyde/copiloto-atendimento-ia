@@ -47,7 +47,15 @@ def esquema() -> str:
         cols = con.execute(
             "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = ?", [nome]
         ).fetchall()
-        linhas.append(f"- {nome} ({descricao}): " + ", ".join(f"{c} {t.lower()}" for c, t in cols))
+        partes = []
+        for c, t in cols:
+            parte = f"{c} {t.lower()}"
+            if t.upper() == "VARCHAR":
+                valores = con.execute(f'SELECT DISTINCT "{c}" FROM {nome} WHERE "{c}" IS NOT NULL LIMIT 13').fetchall()
+                if len(valores) <= 12:  # poucos valores: mostra os válidos para o LLM filtrar certo
+                    parte += " [" + ", ".join(sorted(f"'{v[0]}'" for v in valores)) + "]"
+            partes.append(parte)
+        linhas.append(f"- {nome} ({descricao}): " + ", ".join(partes))
     return "\n".join(linhas)
 
 
