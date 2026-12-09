@@ -1,5 +1,7 @@
 # 🤖 Copiloto de Atendimento
 
+[![CI](https://github.com/eduardowanderleyde/copiloto-atendimento-ia/actions/workflows/ci.yml/badge.svg)](https://github.com/eduardowanderleyde/copiloto-atendimento-ia/actions/workflows/ci.yml)
+
 > Um **agente de IA** que responde perguntas de gestores sobre entregas e reclamações, decidindo sozinho
 > quando **consultar os dados (SQL)** e quando **buscar nas reclamações dos clientes (RAG)**, e citando as fontes.
 > Roda 100% local: LLM no Ollama, API em FastAPI, observabilidade e avaliação no MLflow.
