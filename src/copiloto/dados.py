@@ -60,14 +60,21 @@ def consultar(sql: str) -> list[dict]:
     return [dict(zip(colunas, linha, strict=True)) for linha in resultado.fetchall()]
 
 
-def reclamacoes() -> "list[dict]":
+def existe_tabela(caminho: str) -> bool:
+    """Uma tabela Delta existe se tem a pasta _delta_log (o deltalake não lida bem com caminho ausente)."""
+    return os.path.isdir(os.path.join(caminho, "_delta_log"))
+
+
+def reclamacoes() -> list[dict]:
     """Reclamações escritas (nota 1-2) com o motivo classificado pela IA, quando existir."""
     base = os.path.join(config().lake_dir, "ouro")
     df = DeltaTable(f"{base}/reclamacoes").to_pandas()
-    try:
-        motivos = DeltaTable(f"{base}/reclamacoes_classificadas").to_pandas()[["pedido_id", "motivo"]]
+    classificadas = f"{base}/reclamacoes_classificadas"
+    # a etapa de IA do projeto 1 é opcional: sem ela, o motivo fica vazio
+    if existe_tabela(classificadas):
+        motivos = DeltaTable(classificadas).to_pandas()[["pedido_id", "motivo"]]
         df = df.merge(motivos, on="pedido_id", how="left")
-    except Exception:  # a etapa de IA do projeto 1 é opcional
+    else:
         df["motivo"] = None
-    df["motivo"] = df["motivo"].where(df["motivo"].notna(), None)
+    df["motivo"] = df["motivo"].astype(object).where(df["motivo"].notna(), None)
     return df.to_dict("records")
