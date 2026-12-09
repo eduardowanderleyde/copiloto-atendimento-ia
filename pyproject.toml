@@ -1,0 +1,17 @@
+[project]
+name = "copiloto"
+version = "0.1.0"
+description = "Copiloto de Atendimento: agente de IA com RAG sobre os dados da Olist"
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # o formatador cuida do tamanho das linhas; textos de prompt podem passar
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
